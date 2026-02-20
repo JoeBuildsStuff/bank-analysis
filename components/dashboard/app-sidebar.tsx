@@ -51,6 +51,11 @@ export function AppSidebar() {
       actionAriaLabel: "Create new table",
     },
     {
+      label: "Sankey",
+      href: "/dashboard/sankey",
+      icon: Table2,
+    },
+    {
       label: "OpenAI",
       href: "/dashboard/openai",
     },

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, useMemo, ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useMemo,
+  ReactNode,
+  useSyncExternalStore,
+} from "react";
 import { Search, LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -125,14 +131,17 @@ export default function CommandSearch({
   const searchValue = controlledSearchValue ?? internalSearchValue;
   const setSearchValue = onSearchValueChange ?? setInternalSearchValue;
 
-  // Detect Mac for keyboard shortcut display
-  const isMac = useMemo(() => {
-    if (typeof window === "undefined") return false;
-    return (
-      navigator.platform.toUpperCase().indexOf("MAC") >= 0 ||
-      /Mac|iPhone|iPod|iPad/i.test(navigator.userAgent)
-    );
-  }, []);
+  // Detect Mac with a stable server snapshot to avoid SSR hydration mismatches.
+  const isMac = useSyncExternalStore(
+    () => () => {},
+    () => {
+      return (
+        navigator.platform.toUpperCase().indexOf("MAC") >= 0 ||
+        /Mac|iPhone|iPod|iPad/i.test(navigator.userAgent)
+      );
+    },
+    () => false
+  );
 
   // Keyboard shortcut: Cmd+K or Ctrl+K
   useEffect(() => {
