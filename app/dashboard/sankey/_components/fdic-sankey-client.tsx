@@ -3,7 +3,8 @@
 import * as React from "react"
 import { ResponsiveContainer, Sankey, Tooltip } from "recharts"
 import { Slider } from "@/components/ui/slider"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Card, CardContent } from "@/components/ui/card"
 
 type PeriodMetrics = {
   names: string[]
@@ -30,14 +31,31 @@ type SankeyNodeRenderProps = {
   }
 }
 
+type DisplayMode = "percent" | "amount"
+
 function FdicSankeyNode({ x = 0, y = 0, width = 0, height = 0, payload }: SankeyNodeRenderProps) {
   const rawLabel = payload?.name ?? ""
   const label = rawLabel.length > 60 ? `${rawLabel.slice(0, 60)}...` : rawLabel
 
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} fill="#4b5563" stroke="#1f2937" strokeWidth={1} />
-      <text x={x + width + 8} y={y + height / 2} dy="0.35em" textAnchor="start" fontSize={12} fill="#111827">
+      <rect
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        fill="var(--chart-3)"
+        stroke="var(--border)"
+        strokeWidth={1}
+      />
+      <text
+        x={x + width + 8}
+        y={y + height / 2}
+        dy="0.35em"
+        textAnchor="start"
+        fontSize={12}
+        fill="var(--foreground)"
+      >
         {label}
       </text>
     </g>
@@ -56,55 +74,123 @@ function pct(value: number) {
   return `${value.toFixed(2)}%`
 }
 
-function buildSankeyData(metrics: PeriodMetrics): SankeyChartData {
-  const totalInterestIncome = valueByMetric(metrics, "Total interest income")
-  const totalNoninterestIncome = valueByMetric(metrics, "Total noninterest income")
-  const centerTotal = totalInterestIncome + totalNoninterestIncome
+const compactCurrencyFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  notation: "compact",
+  maximumFractionDigits: 2,
+})
 
-  const totalInterestExpense = valueByMetric(metrics, "Total interest expense")
-  const provision = valueByMetric(metrics, "Provision for loan and lease losses")
-  const totalNoninterestExpense = valueByMetric(metrics, "Total noninterest expense")
-  const incomeTaxes = valueByMetric(metrics, "Applicable income taxes")
-  const securitiesGains = valueByMetric(metrics, "Securities gains (losses)")
-  const securitiesFlow = securitiesGains !== 0 ? Math.abs(securitiesGains) : 0.02
-  const netIncomeBank = valueByMetric(metrics, "Net income (loss) attributable to bank")
+const detailedCurrencyFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 2,
+})
 
-  const salaries = valueByMetric(metrics, "Salaries and employee benefits")
-  const premises = valueByMetric(metrics, "Premises and equipment expense")
-  const otherNoninterest = valueByMetric(metrics, "Other noninterest expense")
-  const cashDividends = valueByMetric(metrics, "Cash dividends")
-  const retainedEarnings = valueByMetric(metrics, "Retained earnings")
+function convertPercentToAmount(percentValue: number, totalAssets: number) {
+  if (totalAssets <= 0) return 0
+  return (percentValue / 100) * totalAssets
+}
+
+function formatLabelValue(value: number, displayMode: DisplayMode) {
+  if (displayMode === "amount") {
+    return compactCurrencyFormatter.format(value)
+  }
+  return pct(value)
+}
+
+function formatTooltipValue(value: number, displayMode: DisplayMode) {
+  if (displayMode === "amount") {
+    return detailedCurrencyFormatter.format(value)
+  }
+  return pct(value)
+}
+
+function buildSankeyData(metrics: PeriodMetrics, displayMode: DisplayMode): SankeyChartData {
+  const totalAssets = valueByMetric(metrics, "Total Assets")
+  const toDisplayValue = (value: number) =>
+    displayMode === "amount" ? convertPercentToAmount(value, totalAssets) : value
+
+  const totalInterestIncomeRaw = valueByMetric(metrics, "Total interest income")
+  const totalNoninterestIncomeRaw = valueByMetric(metrics, "Total noninterest income")
+  const centerTotalRaw = totalInterestIncomeRaw + totalNoninterestIncomeRaw
+
+  const totalInterestExpenseRaw = valueByMetric(metrics, "Total interest expense")
+  const provisionRaw = valueByMetric(metrics, "Provision for loan and lease losses")
+  const totalNoninterestExpenseRaw = valueByMetric(metrics, "Total noninterest expense")
+  const incomeTaxesRaw = valueByMetric(metrics, "Applicable income taxes")
+  const securitiesGainsRaw = valueByMetric(metrics, "Securities gains (losses)")
+  const securitiesFlowRaw = securitiesGainsRaw !== 0 ? Math.abs(securitiesGainsRaw) : 0.02
+  const netIncomeBankRaw = valueByMetric(metrics, "Net income (loss) attributable to bank")
+
+  const salariesRaw = valueByMetric(metrics, "Salaries and employee benefits")
+  const premisesRaw = valueByMetric(metrics, "Premises and equipment expense")
+  const otherNoninterestRaw = valueByMetric(metrics, "Other noninterest expense")
+  const cashDividendsRaw = valueByMetric(metrics, "Cash dividends")
+  const retainedEarningsRaw = valueByMetric(metrics, "Retained earnings")
 
   let outputs = [
-    totalInterestExpense,
-    provision,
-    totalNoninterestExpense,
-    incomeTaxes,
-    securitiesFlow,
-    netIncomeBank,
+    totalInterestExpenseRaw,
+    provisionRaw,
+    totalNoninterestExpenseRaw,
+    incomeTaxesRaw,
+    securitiesFlowRaw,
+    netIncomeBankRaw,
   ]
 
   const outputSum = outputs.reduce((sum, value) => sum + value, 0)
   if (outputSum > 0) {
-    const scale = centerTotal / outputSum
+    const scale = centerTotalRaw / outputSum
     outputs = outputs.map((value) => value * scale)
   }
 
+  const totalInterestIncome = toDisplayValue(totalInterestIncomeRaw)
+  const totalNoninterestIncome = toDisplayValue(totalNoninterestIncomeRaw)
+  const centerTotal = toDisplayValue(centerTotalRaw)
+  const totalInterestExpense = toDisplayValue(totalInterestExpenseRaw)
+  const totalNoninterestExpense = toDisplayValue(totalNoninterestExpenseRaw)
+  const salaries = toDisplayValue(salariesRaw)
+  const premises = toDisplayValue(premisesRaw)
+  const otherNoninterest = toDisplayValue(otherNoninterestRaw)
+  const provision = toDisplayValue(provisionRaw)
+  const netIncomeBank = toDisplayValue(netIncomeBankRaw)
+  const cashDividends = toDisplayValue(cashDividendsRaw)
+  const retainedEarnings = toDisplayValue(retainedEarningsRaw)
+  const incomeTaxes = toDisplayValue(incomeTaxesRaw)
+  const securitiesFlow = toDisplayValue(securitiesFlowRaw)
+
+  const outputsDisplay = outputs.map((value) => toDisplayValue(value))
+
+  const interestIncomeLabel = `Interest income (${formatLabelValue(totalInterestIncome, displayMode)})`
+  const noninterestIncomeLabel = `Noninterest income (${formatLabelValue(totalNoninterestIncome, displayMode)})`
+  const revenueLabel = `Revenue (${formatLabelValue(centerTotal, displayMode)})`
+  const interestExpenseLabel = `Interest expense (${formatLabelValue(totalInterestExpense, displayMode)})`
+  const noninterestExpenseLabel = `Noninterest expense (${formatLabelValue(totalNoninterestExpense, displayMode)})`
+  const salariesLabel = `Salaries & benefits (${formatLabelValue(salaries, displayMode)})`
+  const otherExpenseLabel = `Other noninterest (${formatLabelValue(otherNoninterest, displayMode)})`
+  const premisesLabel = `Premises & equipment (${formatLabelValue(premises, displayMode)})`
+  const provisionLabel = `Loan loss provision (${formatLabelValue(provision, displayMode)})`
+  const netIncomeLabel = `Net income (${formatLabelValue(netIncomeBank, displayMode)})`
+  const cashDividendsLabel = `Dividends (${formatLabelValue(cashDividends, displayMode)})`
+  const retainedEarningsLabel = `Retained earnings (${formatLabelValue(retainedEarnings, displayMode)})`
+  const incomeTaxesLabel = `Income taxes (${formatLabelValue(incomeTaxes, displayMode)})`
+  const securitiesLabel = `Securities gains/losses (${formatLabelValue(securitiesFlow, displayMode)})`
+
   const nodeLabels = [
-    `Total interest income (${pct(totalInterestIncome)})`,
-    `Total noninterest income (${pct(totalNoninterestIncome)})`,
-    `Total revenue (${pct(centerTotal)})`,
-    `Total interest expense (${pct(totalInterestExpense)})`,
-    `Provision for loan losses (${pct(provision)})`,
-    `Total noninterest expense (${pct(totalNoninterestExpense)})`,
-    `Salaries and employee benefits (${pct(salaries)})`,
-    `Premises and equipment expense (${pct(premises)})`,
-    `Other noninterest expense (${pct(otherNoninterest)})`,
-    `Income taxes (${pct(incomeTaxes)})`,
-    `Securities gains (losses) (${pct(securitiesFlow)})`,
-    `Net income (loss) attributable to bank (${pct(netIncomeBank)})`,
-    `Cash dividends (${pct(cashDividends)})`,
-    `Retained earnings for the period (${pct(retainedEarnings)})`,
+    interestIncomeLabel,
+    noninterestIncomeLabel,
+    revenueLabel,
+    interestExpenseLabel,
+    noninterestExpenseLabel,
+    salariesLabel,
+    otherExpenseLabel,
+    premisesLabel,
+    provisionLabel,
+    netIncomeLabel,
+    cashDividendsLabel,
+    retainedEarningsLabel,
+    incomeTaxesLabel,
+    securitiesLabel,
   ]
 
   const nodeIndexByLabel = nodeLabels.reduce<Record<string, number>>((acc, label, idx) => {
@@ -112,90 +198,90 @@ function buildSankeyData(metrics: PeriodMetrics): SankeyChartData {
     return acc
   }, {})
 
-  const revenueLabel = `Total revenue (${pct(centerTotal)})`
-  const noninterestExpenseLabel = `Total noninterest expense (${pct(totalNoninterestExpense)})`
-  const netIncomeLabel = `Net income (loss) attributable to bank (${pct(netIncomeBank)})`
-
   const links: SankeyChartData["links"] = [
     {
-      source: nodeIndexByLabel[`Total interest income (${pct(totalInterestIncome)})`],
+      source: nodeIndexByLabel[interestIncomeLabel],
       target: nodeIndexByLabel[revenueLabel],
       value: totalInterestIncome,
     },
     {
-      source: nodeIndexByLabel[`Total noninterest income (${pct(totalNoninterestIncome)})`],
+      source: nodeIndexByLabel[noninterestIncomeLabel],
       target: nodeIndexByLabel[revenueLabel],
       value: totalNoninterestIncome,
     },
     {
       source: nodeIndexByLabel[revenueLabel],
-      target: nodeIndexByLabel[`Total interest expense (${pct(totalInterestExpense)})`],
-      value: outputs[0],
-    },
-    {
-      source: nodeIndexByLabel[revenueLabel],
-      target: nodeIndexByLabel[`Provision for loan losses (${pct(provision)})`],
-      value: outputs[1],
+      target: nodeIndexByLabel[interestExpenseLabel],
+      value: outputsDisplay[0],
     },
     {
       source: nodeIndexByLabel[revenueLabel],
       target: nodeIndexByLabel[noninterestExpenseLabel],
-      value: outputs[2],
-    },
-    {
-      source: nodeIndexByLabel[revenueLabel],
-      target: nodeIndexByLabel[`Income taxes (${pct(incomeTaxes)})`],
-      value: outputs[3],
-    },
-    {
-      source: nodeIndexByLabel[revenueLabel],
-      target: nodeIndexByLabel[`Securities gains (losses) (${pct(securitiesFlow)})`],
-      value: outputs[4],
+      value: outputsDisplay[2],
     },
     {
       source: nodeIndexByLabel[revenueLabel],
       target: nodeIndexByLabel[netIncomeLabel],
-      value: outputs[5],
+      value: outputsDisplay[5],
+    },
+    {
+      source: nodeIndexByLabel[revenueLabel],
+      target: nodeIndexByLabel[provisionLabel],
+      value: outputsDisplay[1],
+    },
+    {
+      source: nodeIndexByLabel[revenueLabel],
+      target: nodeIndexByLabel[incomeTaxesLabel],
+      value: outputsDisplay[3],
+    },
+    {
+      source: nodeIndexByLabel[revenueLabel],
+      target: nodeIndexByLabel[securitiesLabel],
+      value: outputsDisplay[4],
     },
   ]
 
-  const noninterestSum = salaries + premises + otherNoninterest
-  const salariesFlow = noninterestSum > 0 ? (outputs[2] * salaries) / noninterestSum : outputs[2] / 3
-  const premisesFlow = noninterestSum > 0 ? (outputs[2] * premises) / noninterestSum : outputs[2] / 3
+  const noninterestSum = salariesRaw + premisesRaw + otherNoninterestRaw
+  const salariesFlow =
+    noninterestSum > 0 ? (outputsDisplay[2] * salariesRaw) / noninterestSum : outputsDisplay[2] / 3
+  const premisesFlow =
+    noninterestSum > 0 ? (outputsDisplay[2] * premisesRaw) / noninterestSum : outputsDisplay[2] / 3
   const otherNoninterestFlow =
-    noninterestSum > 0 ? (outputs[2] * otherNoninterest) / noninterestSum : outputs[2] / 3
+    noninterestSum > 0 ? (outputsDisplay[2] * otherNoninterestRaw) / noninterestSum : outputsDisplay[2] / 3
 
   links.push(
     {
       source: nodeIndexByLabel[noninterestExpenseLabel],
-      target: nodeIndexByLabel[`Salaries and employee benefits (${pct(salaries)})`],
+      target: nodeIndexByLabel[salariesLabel],
       value: salariesFlow,
     },
     {
       source: nodeIndexByLabel[noninterestExpenseLabel],
-      target: nodeIndexByLabel[`Premises and equipment expense (${pct(premises)})`],
-      value: premisesFlow,
+      target: nodeIndexByLabel[otherExpenseLabel],
+      value: otherNoninterestFlow,
     },
     {
       source: nodeIndexByLabel[noninterestExpenseLabel],
-      target: nodeIndexByLabel[`Other noninterest expense (${pct(otherNoninterest)})`],
-      value: otherNoninterestFlow,
+      target: nodeIndexByLabel[premisesLabel],
+      value: premisesFlow,
     }
   )
 
-  const netIncomeSum = cashDividends + retainedEarnings
-  const cashDivFlow = netIncomeSum > 0 ? (outputs[5] * cashDividends) / netIncomeSum : outputs[5] / 2
-  const retainedFlow = netIncomeSum > 0 ? (outputs[5] * retainedEarnings) / netIncomeSum : outputs[5] / 2
+  const netIncomeSum = cashDividendsRaw + retainedEarningsRaw
+  const cashDivFlow =
+    netIncomeSum > 0 ? (outputsDisplay[5] * cashDividendsRaw) / netIncomeSum : outputsDisplay[5] / 2
+  const retainedFlow =
+    netIncomeSum > 0 ? (outputsDisplay[5] * retainedEarningsRaw) / netIncomeSum : outputsDisplay[5] / 2
 
   links.push(
     {
       source: nodeIndexByLabel[netIncomeLabel],
-      target: nodeIndexByLabel[`Cash dividends (${pct(cashDividends)})`],
+      target: nodeIndexByLabel[cashDividendsLabel],
       value: cashDivFlow,
     },
     {
       source: nodeIndexByLabel[netIncomeLabel],
-      target: nodeIndexByLabel[`Retained earnings for the period (${pct(retainedEarnings)})`],
+      target: nodeIndexByLabel[retainedEarningsLabel],
       value: retainedFlow,
     }
   )
@@ -210,6 +296,7 @@ export function FdicSankeyClient() {
   const [sourceData, setSourceData] = React.useState<SankeySourceData | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [periodIndex, setPeriodIndex] = React.useState(0)
+  const [displayMode, setDisplayMode] = React.useState<DisplayMode>("percent")
 
   React.useEffect(() => {
     let mounted = true
@@ -247,26 +334,41 @@ export function FdicSankeyClient() {
 
   const chartData = React.useMemo(() => {
     if (!currentMetrics) return null
-    return buildSankeyData(currentMetrics)
-  }, [currentMetrics])
+    return buildSankeyData(currentMetrics, displayMode)
+  }, [currentMetrics, displayMode])
 
   return (
     <div className="flex h-full w-full flex-col gap-4">
       <Card>
-        <CardHeader>
-          <CardTitle>FDIC Income Statement Sankey</CardTitle>
-          <CardDescription>
-            Quarterly Banking Profile flow as % of total assets. Use the slider to compare reporting periods.
-          </CardDescription>
-        </CardHeader>
         <CardContent className="space-y-4">
           {!sourceData && !error && <p className="text-muted-foreground text-sm">Loading FDIC data...</p>}
           {error && <p className="text-sm text-red-500">{error}</p>}
 
           {sourceData && (
-            <div className="space-y-2">
-              <div className="text-sm">
-                Reporting period: <span className="font-semibold">{currentPeriod}</span>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="text-sm">
+                  Reporting period: <span className="font-semibold">{currentPeriod}</span>
+                </div>
+                <ToggleGroup
+                  type="single"
+                  size="sm"
+                  variant="outline"
+                  value={displayMode}
+                  onValueChange={(value) => {
+                    if (value === "percent" || value === "amount") {
+                      setDisplayMode(value)
+                    }
+                  }}
+                  aria-label="Select value display mode"
+                >
+                  <ToggleGroupItem value="percent" aria-label="Show percentage values">
+                    %
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="amount" aria-label="Show aggregate dollar values">
+                    $
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
               <Slider
                 min={0}
@@ -279,9 +381,11 @@ export function FdicSankeyClient() {
                 }}
                 aria-label="Select reporting period"
               />
-              <div className="text-muted-foreground text-xs">
-                {sourceData.periods[0]} to {sourceData.periods[sourceData.periods.length - 1]}
-              </div>
+              <p className="text-muted-foreground text-xs">
+                {displayMode === "amount"
+                  ? "Dollar view estimates aggregate values from percent-of-assets metrics."
+                  : "Percent view shows FDIC values as percent of assets."}
+              </p>
             </div>
           )}
         </CardContent>
@@ -295,11 +399,12 @@ export function FdicSankeyClient() {
                 data={chartData}
                 nodePadding={20}
                 nodeWidth={12}
-                margin={{ top: 24, right: 320, bottom: 24, left: 24 }}
+                sort={false}
+                margin={{ right: 200, bottom: 50, top: 10 }}
                 node={<FdicSankeyNode />}
-                link={{ fill: "none", stroke: "#2563eb", strokeOpacity: 0.45 }}
+                link={{ fill: "none", stroke: "var(--chart-2)", strokeOpacity: 0.45 }}
               >
-                <Tooltip />
+                <Tooltip formatter={(value: number) => formatTooltipValue(Number(value), displayMode)} />
               </Sankey>
             </ResponsiveContainer>
           ) : (

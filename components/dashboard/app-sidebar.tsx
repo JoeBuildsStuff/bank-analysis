@@ -13,7 +13,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import { File, Plus, Table2 } from "lucide-react";
+import { File, Plus, Table2, TrendingUpDown } from "lucide-react";
 import { SidebarLogo } from "@/components/dashboard/app-sidebar-logo";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ export function AppSidebar() {
     {
       label: "Sankey",
       href: "/dashboard/sankey",
-      icon: Table2,
+      icon: TrendingUpDown,
     },
     {
       label: "OpenAI",
